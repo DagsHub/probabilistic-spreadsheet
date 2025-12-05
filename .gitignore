@@ -25,3 +25,7 @@ dist-ssr
 
 # Playwright MCP screenshots
 .playwright-mcp/
+
+# Test results
+playwright-report/
+test-results/
