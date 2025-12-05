@@ -71,8 +71,8 @@ export class Evaluator {
         this.cellCache.set(cell.id, result);
         return result;
       }
-      // Non-formula, non-number text - treat as empty for calculations
-      const result: CellValue = { kind: 'empty' };
+      // Non-formula, non-number text - treat as text
+      const result: CellValue = { kind: 'text', value: cell.rawInput };
       this.cellCache.set(cell.id, result);
       return result;
     }
@@ -155,6 +155,8 @@ export class Evaluator {
         return 0; // Empty cells treated as 0
       case 'number':
         return value.value;
+      case 'text':
+        return 0; // Text cells treated as 0 in formulas
       case 'distribution':
         // Return the distribution - it will be sampled when used in operations
         return value.distribution;

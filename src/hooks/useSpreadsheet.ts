@@ -4,9 +4,109 @@ import { evaluateSpreadsheet, parseCellFormula } from '../engine/evaluator';
 import { useLocalStorage } from './useLocalStorage';
 import { coordToCellId } from '../utils/cellReference';
 
-const ROWS = 20;
-const COLS = 20;
+const ROWS = 25;
+const COLS = 10;
 const STORAGE_KEY = 'probabilistic-excel-state';
+
+/**
+ * Default content demonstrating a probabilistic cash runway model
+ */
+const DEFAULT_CONTENT: Record<string, string> = {
+  // Title and headers
+  A1: 'Startup Cash Runway Model',
+
+  // Starting cash section
+  A3: 'Starting Cash',
+  B3: '500000',
+
+  // Monthly burn section
+  A5: 'Month',
+  B5: 'Burn Rate',
+  C5: 'Cumulative',
+
+  // Month labels and burn rates (probabilistic)
+  A6: '1',
+  B6: '=LOGNORMAL(10.8, 0.2)',  // ~$50k mean, right-skewed
+  C6: '=B6',
+
+  A7: '2',
+  B7: '=LOGNORMAL(10.8, 0.2)',
+  C7: '=C6 + B7',
+
+  A8: '3',
+  B8: '=LOGNORMAL(10.9, 0.2)',  // Slight growth
+  C8: '=C7 + B8',
+
+  A9: '4',
+  B9: '=LOGNORMAL(10.9, 0.2)',
+  C9: '=C8 + B9',
+
+  A10: '5',
+  B10: '=LOGNORMAL(11.0, 0.25)',  // More uncertainty
+  C10: '=C9 + B10',
+
+  A11: '6',
+  B11: '=LOGNORMAL(11.0, 0.25)',
+  C11: '=C10 + B11',
+
+  A12: '7',
+  B12: '=LOGNORMAL(11.1, 0.3)',  // Growing burn & uncertainty
+  C12: '=C11 + B12',
+
+  A13: '8',
+  B13: '=LOGNORMAL(11.1, 0.3)',
+  C13: '=C12 + B13',
+
+  A14: '9',
+  B14: '=LOGNORMAL(11.2, 0.3)',
+  C14: '=C13 + B14',
+
+  A15: '10',
+  B15: '=LOGNORMAL(11.2, 0.35)',
+  C15: '=C14 + B15',
+
+  A16: '11',
+  B16: '=LOGNORMAL(11.3, 0.35)',
+  C16: '=C15 + B16',
+
+  A17: '12',
+  B17: '=LOGNORMAL(11.3, 0.35)',
+  C17: '=C16 + B17',
+
+  // Summary statistics
+  A19: 'Total 12-mo Burn',
+  B19: '=C17',
+
+  A20: 'Cash Remaining',
+  B20: '=B3 - C17',
+
+  // Key metrics
+  E3: 'Key Metrics',
+
+  E5: 'Mean Total Burn',
+  F5: '=MEAN(C17)',
+
+  E6: 'Median Burn',
+  F6: '=MEDIAN(C17)',
+
+  E7: 'Std Dev',
+  F7: '=STDEV(C17)',
+
+  E9: 'P(Run out of cash)',
+  F9: '=PROB(C17, ">", B3)',
+
+  E11: '5th %ile Burn',
+  F11: '=PERCENTILE(C17, 5)',
+
+  E12: '95th %ile Burn',
+  F12: '=PERCENTILE(C17, 95)',
+
+  E14: 'Mean Remaining',
+  F14: '=MEAN(B20)',
+
+  E15: 'Worst Case (95%)',
+  F15: '=PERCENTILE(B20, 5)',
+};
 
 // Serializable state for localStorage (without computed values)
 interface SerializedState {
@@ -17,18 +117,21 @@ interface SerializedState {
 /**
  * Create initial empty cells
  */
-function createInitialCells(): Record<CellId, Cell> {
+function createInitialCells(withDefaultContent = false): Record<CellId, Cell> {
   const cells: Record<CellId, Cell> = {};
 
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col < COLS; col++) {
       const id = coordToCellId({ row, col });
+      const defaultValue = withDefaultContent ? (DEFAULT_CONTENT[id] || '') : '';
+      const { dependencies } = defaultValue ? parseCellFormula(defaultValue) : { dependencies: [] };
+
       cells[id] = {
         id,
-        rawInput: '',
-        formula: null,
+        rawInput: defaultValue,
+        formula: defaultValue.startsWith('=') ? defaultValue : null,
         computedValue: { kind: 'empty' },
-        dependencies: [],
+        dependencies,
       };
     }
   }
@@ -153,25 +256,31 @@ export function useSpreadsheet() {
   const [modalDistribution, setModalDistribution] = useState<IDistribution | null>(null);
   const [modalCellId, setModalCellId] = useState<CellId | null>(null);
 
-  // Load from localStorage on mount
+  // Load from localStorage on mount, or use default content if empty
   useEffect(() => {
-    if (isLoaded && savedState?.cells) {
-      const cells = createInitialCells();
+    if (isLoaded) {
+      if (savedState?.cells && Object.keys(savedState.cells).length > 0) {
+        // Restore from saved state
+        const cells = createInitialCells();
 
-      // Restore raw inputs and parse dependencies
-      for (const [id, saved] of Object.entries(savedState.cells)) {
-        if (cells[id] && saved.rawInput) {
-          const { dependencies } = parseCellFormula(saved.rawInput);
-          cells[id] = {
-            ...cells[id],
-            rawInput: saved.rawInput,
-            formula: saved.rawInput.startsWith('=') ? saved.rawInput : null,
-            dependencies,
-          };
+        for (const [id, saved] of Object.entries(savedState.cells)) {
+          if (cells[id] && saved.rawInput) {
+            const { dependencies } = parseCellFormula(saved.rawInput);
+            cells[id] = {
+              ...cells[id],
+              rawInput: saved.rawInput,
+              formula: saved.rawInput.startsWith('=') ? saved.rawInput : null,
+              dependencies,
+            };
+          }
         }
-      }
 
-      dispatch({ type: 'LOAD_STATE', cells });
+        dispatch({ type: 'LOAD_STATE', cells });
+      } else {
+        // No saved state - load default content
+        const cells = createInitialCells(true);
+        dispatch({ type: 'LOAD_STATE', cells });
+      }
     }
   }, [isLoaded]); // Only run when loaded status changes
 

@@ -53,6 +53,21 @@ function CellDisplay({
         </Box>
       );
 
+    case 'text':
+      return (
+        <Box
+          sx={{
+            fontSize: '0.75rem',
+            textAlign: 'left',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {value.value}
+        </Box>
+      );
+
     case 'distribution':
       return (
         <Sparkline

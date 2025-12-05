@@ -34,6 +34,7 @@ export type CellError = '#REF!' | '#VALUE!' | '#CIRC!' | '#NAME!' | '#DIV/0!';
 export type CellValue =
   | { kind: 'empty' }
   | { kind: 'number'; value: number }
+  | { kind: 'text'; value: string }
   | { kind: 'distribution'; distribution: IDistribution }
   | { kind: 'error'; error: CellError; message?: string };
 
